@@ -336,6 +336,10 @@ const handleDeleteMember = (memberId: number | undefined): void => {
     bill.value.bill_member_item = bill.value.bill_member_item.filter(
       item => item.bill_member_id !== memberId
     )
+    // the open item has its own list, a deleted person must not count or be sent on Done
+    item.value.bill_member_item = item.value.bill_member_item?.filter(
+      memberItem => memberItem.bill_member_id !== memberId
+    )
   }, 'Failed to delete person, please try again')
 }
 </script>
