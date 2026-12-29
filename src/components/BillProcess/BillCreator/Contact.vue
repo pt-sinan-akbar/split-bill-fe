@@ -110,20 +110,17 @@ const upsertContact = async (): Promise<BillOwner> => {
       <div class="flex flex-col gap-y-10">
         <BaseInput
           v-model:model-value="billOwner.name"
-          placeholder="Name"
           label="Name"
           type="text"
         />
         <BaseInput
           v-model:model-value="billOwner.contact"
-          placeholder="Contact"
           label="Contact"
           type="text"
         />
         <BaseInput
           v-model:model-value="billOwner.bank_account"
-          placeholder="Pay to"
-          label="Pay To"
+          label="Pay to (i.e. BCA - 0083322761)"
           type="text"
         />
       </div>

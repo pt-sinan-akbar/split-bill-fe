@@ -82,20 +82,17 @@ const editItemBill = async (): Promise<void> => {
       <div class="flex flex-col gap-y-5">
         <BaseInput
           v-model:model-value="item.name"
-          placeholder="Item Name"
           label="Item Name"
           type="text"
         />
         <div class="flex justify-between gap-x-5">
           <BaseInput
             v-model:model-value="item.price"
-            placeholder="Price"
             label="Price"
             type="number"
           />
           <BaseInput
             v-model:model-value="item.qty"
-            placeholder="Quantity"
             label="Quantity"
             type="number"
           />

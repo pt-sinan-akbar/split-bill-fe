@@ -61,20 +61,17 @@ const handleAddItem = async (): Promise<void> => {
       <div class="flex flex-col gap-y-5">
         <BaseInput
           v-model:model-value="newItem.name"
-          placeholder="Item Name"
           label="Item Name"
           type="text"
         />
         <div class="flex justify-between gap-x-5">
           <BaseInput
             v-model:model-value="newItem.price"
-            placeholder="Price"
             label="Price"
             type="number"
           />
           <BaseInput
             v-model:model-value="newItem.qty"
-            placeholder="Quantity"
             label="Quantity"
             type="number"
           />
