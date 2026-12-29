@@ -208,19 +208,60 @@ const uploadBill = () => {
       </div>
     </div>
     <div class="flex flex-col gap-y-3 text-center">
-      <div class="flex flex-col gap-y-3" v-show="hasCaptured">
+      <div class="flex flex-col gap-y-7" v-show="hasCaptured">
         <BaseButton
-          msg="Capture Again"
           type="button"
-          @click="hasCaptured = false"
-        />
-        <BaseParagraph msg="or" />
+          :className="`w-[180px] ${actionBtnClass}`"
+          @handleClick="hasCaptured = false"
+        >
+          <span class="flex items-center justify-center gap-x-3">
+            <svg
+              class="shrink-0"
+              aria-hidden="true"
+              xmlns="http://www.w3.org/2000/svg"
+              width="24"
+              height="24"
+              fill="none"
+              viewBox="0 0 24 24"
+            >
+              <path
+                fill="currentColor"
+                d="M12 2.25C17.385 2.25 21.75 6.615 21.75 12C21.75 17.385 17.385 21.75 12 21.75C10.7194 21.7516 9.45111 21.5001 8.26801 21.0099C7.08491 20.5198 6.01033 19.8007 5.106 18.894C4.97352 18.7518 4.9014 18.5638 4.90483 18.3695C4.90825 18.1752 4.98697 17.9898 5.12438 17.8524C5.26179 17.715 5.44718 17.6363 5.64148 17.6328C5.83578 17.6294 6.02382 17.7015 6.166 17.834C7.12537 18.7932 8.3065 19.5011 9.60476 19.8949C10.903 20.2886 12.2784 20.3561 13.609 20.0914C14.9396 19.8267 16.1843 19.238 17.233 18.3773C18.2818 17.5166 19.102 16.4106 19.6212 15.1572C20.1404 13.9038 20.3425 12.5418 20.2096 11.1916C20.0766 9.84148 19.6128 8.54496 18.8591 7.4169C18.1055 6.28883 17.0852 5.36404 15.8888 4.72442C14.6924 4.08481 13.3567 3.75012 12 3.75C9.444 3.75 7.578 4.918 5.833 6.583L7.75 8.5C7.75 8.69891 7.67098 8.88968 7.53033 9.03033C7.38968 9.17098 7.19891 9.25 7 9.25H3C2.80109 9.25 2.61032 9.17098 2.46967 9.03033C2.32902 8.88968 2.25 8.69891 2.25 8.5V4.5C2.25 4.30109 2.32902 4.11032 2.46967 3.96967C2.61032 3.82902 2.80109 3.75 3 3.75L4.77 5.52C6.67 3.705 8.905 2.25 12 2.25Z"
+              />
+            </svg>
+            Recapture
+          </span>
+        </BaseButton>
+        <p class="text-2xl font-bold text-black">or</p>
         <BaseButton
-          :msg="isLoading ? 'Processing...' : 'Continue'"
           type="button"
-          :disabled="isLoading"
+          :className="`w-[180px] ${actionBtnClass}`"
+          :isDisabled="isLoading"
           @handleClick="uploadBill"
-        />
+        >
+          <span class="flex items-center justify-center gap-x-3">
+            {{ isLoading ? 'Processing...' : 'Continue' }}
+            <svg
+              v-if="!isLoading"
+              class="shrink-0"
+              aria-hidden="true"
+              xmlns="http://www.w3.org/2000/svg"
+              width="32"
+              height="18"
+              fill="none"
+              viewBox="0 0 32 18"
+            >
+              <path
+                fill="currentColor"
+                d="M25 10H7C6.44 10 6 9.56 6 9C6 8.44 6.44 8 7 8H25C25.56 8 26 8.44 26 9C26 9.56 25.56 10 25 10Z"
+              />
+              <path
+                fill="currentColor"
+                d="M20 17C19.8688 17.0016 19.7388 16.9757 19.6183 16.924C19.4977 16.8724 19.3893 16.796 19.3 16.7C18.9 16.3 18.9 15.68 19.3 15.28L25.6 8.97996L19.3 2.67996C18.9 2.27996 18.9 1.65996 19.3 1.25996C19.7 0.859961 20.32 0.859961 20.72 1.25996L27.72 8.25996C28.12 8.65996 28.12 9.27996 27.72 9.67996L20.72 16.68C20.52 16.88 20.26 16.98 20.02 16.98L20 17Z"
+              />
+            </svg>
+          </span>
+        </BaseButton>
       </div>
       <div class="flex flex-col gap-y-7" v-show="!hasCaptured">
         <BaseButton
