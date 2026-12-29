@@ -24,5 +24,6 @@ export interface BillSummaryItem {
   discount: number;
   tax: number;
   service: number;
+  rounding?: number; // may be negative, missing until the backend supports it
   total: number;
 }

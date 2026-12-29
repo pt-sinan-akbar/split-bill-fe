@@ -7,6 +7,7 @@ import SliderModal from '@/components/elements/Modal/SliderModal.vue'
 import PrevButton from '@/components/elements/Button/Variants/PrevButton.vue'
 import BaseInput from '@/components/elements/BaseInput.vue'
 import type { Bill, BillItem } from '@/types/Bill'
+import { formatPrice } from '@/utils/currency'
 import axios from 'axios'
 
 defineProps<{
@@ -89,7 +90,7 @@ const editItemBill = async (): Promise<void> => {
           <BaseInput
             v-model:model-value="item.price"
             label="Price"
-            type="number"
+            type="price"
           />
           <BaseInput
             v-model:model-value="item.qty"
@@ -100,11 +101,11 @@ const editItemBill = async (): Promise<void> => {
         <div class="flex justify-between gap-x-5 *:*:text-gray-500">
           <div class="flex flex-col gap-y-2 w-full" v-if="item.tax > 0">
             <BaseParagraph msg="Tax" />
-            <BaseParagraph :msg="item.tax.toString()" />
+            <BaseParagraph :msg="formatPrice(item.tax)" />
           </div>
           <div class="flex flex-col gap-y-2 w-full" v-if="item.service > 0">
             <BaseParagraph msg="Service" />
-            <BaseParagraph :msg="item.service.toString()" />
+            <BaseParagraph :msg="formatPrice(item.service)" />
           </div>
         </div>
       </div>

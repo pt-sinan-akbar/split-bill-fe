@@ -4,9 +4,9 @@ import BaseInput from '@/components/elements/BaseInput.vue'
 import BaseButton from '@/components/elements/BaseButton.vue'
 import BaseTitle from '@/components/elements/Typography/BaseTitle.vue'
 import BaseParagraph from '@/components/elements/Typography/BaseParagraph.vue'
-import PrevButton from '@/components/elements/Button/Variants/PrevButton.vue'
 import type { Bill, BillOwner } from '@/types/Bill'
 import { InternalProgress } from '@/types/BillCreatorInternalProgress'
+import { useNavbarBack } from '@/utils/navbarBack'
 import axios from 'axios'
 
 const bill = inject('bill') as Ref<Bill>
@@ -67,13 +67,13 @@ const finalizeBill = async (): Promise<void> => {
 }
 
 const handleBack = async (): Promise<void> => {
-  if (validateInput()) {
-    if (!isNoChanges()){
-      bill.value.bill_owner = await upsertContact()
-    }
-    internalProgress.value = InternalProgress.CREATOR
+  // without a name there's no contact to save yet, just go back
+  if (billOwner.value.name !== '' && !isNoChanges()) {
+    bill.value.bill_owner = await upsertContact()
   }
+  internalProgress.value = InternalProgress.CREATOR
 }
+useNavbarBack(handleBack)
 
 const upsertContact = async (): Promise<BillOwner> => {
   const data : BillOwner = {
@@ -138,6 +138,5 @@ const upsertContact = async (): Promise<BillOwner> => {
       className="max-w-[240px] h-[60px] rounded-2xl bg-primary-color text-lg text-black hover:text-black"
       @handleClick="handleSubmit"
     />
-    <PrevButton @handleClick="handleBack" />
   </div>
 </template>

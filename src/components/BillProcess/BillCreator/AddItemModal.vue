@@ -68,7 +68,7 @@ const handleAddItem = async (): Promise<void> => {
           <BaseInput
             v-model:model-value="newItem.price"
             label="Price"
-            type="number"
+            type="price"
           />
           <BaseInput
             v-model:model-value="newItem.qty"

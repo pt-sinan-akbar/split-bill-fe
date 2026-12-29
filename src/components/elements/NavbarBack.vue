@@ -1,10 +1,15 @@
 <script setup lang="ts">
 import { FwbImg } from 'flowbite-vue'
+
+defineProps<{
+  // replaces the default of going back in the browser history
+  onBack?: () => void
+}>()
 </script>
 
 <template>
   <nav class="flex justify-between items-center my-3 mx-5">
-    <button @click="$router.back()">
+    <button type="button" aria-label="Back" @click="onBack ? onBack() : $router.back()">
       <svg width="32px" height="32px" viewBox="0 0 15 15" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path
           fill-rule="evenodd"
