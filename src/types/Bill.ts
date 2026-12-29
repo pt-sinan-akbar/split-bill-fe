@@ -20,6 +20,7 @@ export interface BillData {
   misc: string,
   service: number,
   tax: number,
+  rounding?: number, // may be negative, missing until the backend supports it
   sub_total: number,
   total: number,
   created_at: string,

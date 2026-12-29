@@ -65,6 +65,14 @@ const getItemQty = (item: { qty: number; name: string }): string => {
                 <BaseParagraph msg="Service" />
                 <PriceParagraph :price="item.service" />
               </div>
+              <div v-if="item.rounding" class="flex justify-between">
+                <BaseParagraph msg="Rounding" />
+                <PriceParagraph :price="item.rounding" />
+              </div>
+              <div v-if="item.discount" class="flex justify-between">
+                <BaseParagraph msg="Discount" />
+                <PriceParagraph :price="-item.discount" />
+              </div>
             </div>
             <div class="flex justify-between">
               <BaseParagraph msg="Subtotal" />

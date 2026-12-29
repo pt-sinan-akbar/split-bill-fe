@@ -2,15 +2,19 @@
 import { computed, inject, type Ref, ref, watch } from 'vue'
 import AddItemModal from '@/components/BillProcess/BillCreator/AddItemModal.vue'
 import AssignPeopleModal from '@/components/BillProcess/BillCreator/AssignPeopleModal.vue'
+import EditableBillName from '@/components/BillProcess/BillCreator/EditableBillName.vue'
+import EditablePriceRow from '@/components/BillProcess/BillCreator/EditablePriceRow.vue'
 import EditItemModal from '@/components/BillProcess/BillCreator/EditItemModal.vue'
 import ReviewItemsModal from '@/components/BillProcess/BillCreator/ReviewItemsModal.vue'
 import BaseButton from '@/components/elements/BaseButton.vue'
 import BaseTitle from '@/components/elements/Typography/BaseTitle.vue'
 import BaseParagraph from '@/components/elements/Typography/BaseParagraph.vue'
-import BaseTable from '@/components/elements/BaseTable.vue'
-import PrevButton from '@/components/elements/Button/Variants/PrevButton.vue'
+import BaseModal from '@/components/elements/Modal/BaseModal.vue'
+import BaseSpinner from '@/components/elements/BaseSpinner.vue'
 import type { Bill, BillItem } from '@/types/Bill'
 import router from '@/router'
+import { formatPrice } from '@/utils/currency'
+import { useNavbarBack } from '@/utils/navbarBack'
 import axios from 'axios'
 
 const bill = inject('bill') as Ref<Bill>
@@ -34,27 +38,73 @@ const emptyItem = (): BillItem => ({
 // TODO: bill_member_item untested properly, expect edge cases
 const currentSelectedItem = ref<BillItem>(emptyItem())
 
-const body = computed<Array<Array<string>>>(() => {
-  return bill.value.bill_item.map(item => [
-    (item.id ?? 0).toString(),
-    item.name,
-    item.subtotal.toString()
-  ])
+const isScanned = computed<boolean>(() => bill.value.raw_image !== null)
+
+type Charge = 'tax' | 'service' | 'rounding'
+const chargeRows: Array<{ field: Charge; label: string }> = [
+  { field: 'tax', label: 'Tax' },
+  { field: 'service', label: 'Service' },
+  { field: 'rounding', label: 'Rounding' },
+]
+const getCharges = (): Record<Charge, number> => ({
+  tax: bill.value.bill_data.tax,
+  service: bill.value.bill_data.service,
+  rounding: bill.value.bill_data.rounding ?? 0,
+})
+// what's shown on the page, ahead of the bill while a change is being saved
+const charges = ref<Record<Charge, number>>(getCharges())
+const billName = ref<string>(bill.value.name)
+watch(bill, () => {
+  charges.value = getCharges()
+  billName.value = bill.value.name
 })
 
-const changedTax = ref<number>(bill.value.bill_data.tax)
-const changedService = ref<number>(bill.value.bill_data.service)
-watch(bill, () => {
-  changedTax.value = bill.value.bill_data.tax
-  changedService.value = bill.value.bill_data.service
-})
+// only one save of the main page runs at a time, its inputs are read-only meanwhile
+const saving = ref<'name' | 'charges' | null>(null)
+const saveError = ref<{ field: 'name' | 'charges'; message: string } | null>(null)
+let currentSave: Promise<boolean> = Promise.resolve(true)
+
+const runSave = async (field: 'name' | 'charges', request: () => Promise<void>): Promise<boolean> => {
+  saving.value = field
+  saveError.value = null
+  try {
+    await request()
+    return true
+  } catch (error) {
+    console.error('Error saving bill:', error)
+    saveError.value = { field, message: 'Failed to save, please try again' }
+    return false
+  } finally {
+    // back to what the server has, which is the old value if the save failed
+    charges.value = getCharges()
+    billName.value = bill.value.name
+    saving.value = null
+  }
+}
+
+// false if the change that was just made could not be saved
+const waitForSave = async (): Promise<boolean> => saving.value === null || (await currentSave)
+
+const isLeaving = ref<boolean>(false)
+useNavbarBack(() => (isLeaving.value = true))
+const handleLeave = async (): Promise<void> => {
+  if (await waitForSave()) {
+    await router.push({ name: 'get-started' })
+  } else {
+    isLeaving.value = false
+  }
+}
 
 const isReviewing = ref<boolean>(false)
 const showAssignModal = ref<boolean>(false)
 const showEditItemModal = ref<boolean>(false)
 const showAddItemModal = ref<boolean>(false)
 
-const toogleReviewing = () => (isReviewing.value = !isReviewing.value)
+const handleContinue = async (): Promise<void> => {
+  if (await waitForSave()) {
+    isReviewing.value = true
+  }
+}
 const toogleShowModal = () => (showAssignModal.value = !showAssignModal.value)
 const toogleShowEditItemModal = () =>
   (showEditItemModal.value = !showEditItemModal.value)
@@ -67,12 +117,11 @@ const toogleBetweenAssignAndEdit = (): void => {
   toogleShowEditItemModal()
 }
 
-const handleClickBillItem = (data: Array<string>): void => {
-  const id = parseInt(data[0])
+const handleClickBillItem = (billItem: BillItem): void => {
   // deep copy to prevent edit auto-change props value, may be removed if we can figure out how to revert if request fail
-  currentSelectedItem.value = { ...bill.value.bill_item.find(item => item.id === id) } as BillItem
+  currentSelectedItem.value = { ...billItem }
   currentSelectedItem.value.bill_member_item = bill.value.bill_member_item.filter(
-    memberItem => memberItem.bill_item_id === id
+    memberItem => memberItem.bill_item_id === billItem.id
   )
   toogleShowModal()
 }
@@ -87,77 +136,128 @@ const handleItemDeleted = (): void => {
   toogleShowEditItemModal()
 }
 
-const handleUpdateData = async (): Promise<void> => {
-  if (changedTax.value !== bill.value.bill_data.tax || changedService.value !== bill.value.bill_data.service) {
-    try {
-      const updateDataResponse = await axios.put(`/api/v1/bills/${bill.value.id}/dynamic/data`, {
-        tax: changedTax.value,
-        service: changedService.value
-      })
-      if (updateDataResponse.status === 200) {
-        bill.value = updateDataResponse.data as Bill
-      } else if (updateDataResponse.status !== 202) {
-        throw new Error('Failed to update bill data')
-      }
-    } catch (error) {
-      console.error('Error updating bill data:', error)
-      // TODO: tambahin loading sama error indicator
+const handleSaveName = (name: string): void => {
+  if (saving.value) return
+  billName.value = name
+  currentSave = runSave('name', async () => {
+    // this endpoint overwrites the owner and image too, so send the current ones along
+    const response = await axios.put(`/api/v1/bills/${bill.value.id}`, {
+      name,
+      bill_owner_id: bill.value.bill_owner?.id ?? bill.value.bill_owner_id,
+      raw_image: bill.value.raw_image,
+    })
+    if (response.status !== 200) {
+      throw new Error('Failed to update bill name')
     }
+    bill.value.name = name
+  })
+}
+
+const handleSaveCharge = (field: Charge, value: number): void => {
+  if (saving.value) return
+  if (value < 0 && field !== 'rounding') {
+    saveError.value = { field: 'charges', message: `${field === 'tax' ? 'Tax' : 'Service'} can't be negative` }
+    return
   }
+  charges.value[field] = value
+  currentSave = runSave('charges', async () => {
+    const response = await axios.put(`/api/v1/bills/${bill.value.id}/dynamic/data`, charges.value)
+    if (response.status === 200) {
+      bill.value = response.data as Bill
+    } else if (response.status !== 202) {
+      throw new Error('Failed to update bill data')
+    }
+  })
 }
 </script>
 
 <template>
-  <div class="flex flex-col justify-between">
+  <div class="w-full flex flex-col justify-between">
     <div class="flex flex-col gap-y-10">
       <section class="flex flex-col gap-y-3">
-        <BaseTitle className="text-center" tag="h5" msg="List of Items" />
+        <BaseTitle className="text-center" tag="h5" :msg="isScanned ? 'Assign items' : 'Create bill'" />
         <BaseParagraph
-          className="text-center"
-          msg="Select an item and assign to someone, you may edit if something wrong"
+          className="text-center text-sm font-medium text-[#5F5F5F]"
+          :msg="
+            isScanned
+              ? 'Select an item and assign to someone, you may edit if something wrong'
+              : 'Welcome to bill creator, add item, bill participant, and adjust all value'
+          "
         />
+        <EditableBillName
+          :name="billName"
+          :saving="saving === 'name'"
+          :disabled="saving !== null"
+          @save="handleSaveName"
+        />
+        <p v-if="saveError?.field === 'name'" role="alert" class="text-sm text-center text-red-500">
+          {{ saveError.message }}
+        </p>
       </section>
-      <section class="flex flex-col gap-y-5">
-        <BaseTitle className="text-center" tag="h6" :msg="bill.name" />
-        <div class="flex flex-col gap-y-3">
-          <BaseTable
-            :withNumber="false"
-            :body="body"
-            @handle-click="handleClickBillItem"
-            :hide-row-id="true"
-          />
-          <BaseButton
-            msg="Add Item"
+      <section class="flex flex-col gap-y-6">
+        <div class="flex flex-col">
+          <button
+            v-for="item in bill.bill_item"
+            :key="item.id"
             type="button"
-            @handle-click="toggleShowAddItemModal"
-            :outline="true"
-          />
+            class="flex justify-between items-center gap-x-5 w-full py-3 text-black border-b border-black"
+            @click="handleClickBillItem(item)"
+          >
+            <span class="min-w-0 text-lg text-start break-words">{{ item.name }}</span>
+            <span class="shrink-0 text-base">{{ formatPrice(item.subtotal) }}</span>
+          </button>
+          <button
+            type="button"
+            class="flex items-center gap-x-4 w-full py-3 text-lg text-[#5F5F5F]"
+            @click="toggleShowAddItemModal"
+          >
+            <svg
+              class="w-[25px] h-[25px] shrink-0"
+              aria-hidden="true"
+              viewBox="0 0 25 25"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="M12.5 21C7.8 21 4 17.2 4 12.5C4 7.8 7.8 4 12.5 4C17.2 4 21 7.8 21 12.5C21 17.2 17.2 21 12.5 21ZM12.5 5C8.35 5 5 8.35 5 12.5C5 16.65 8.35 20 12.5 20C16.65 20 20 16.65 20 12.5C20 8.35 16.65 5 12.5 5Z"
+                fill="black"
+              />
+              <path d="M8 12H17V13H8V12Z" fill="black" />
+              <path d="M12 8H13V17H12V8Z" fill="black" />
+            </svg>
+            Add new item
+          </button>
         </div>
-        <!--   TODO: Tax and Service auto-change ref value or use separate handler on change    -->
-        <!--   TODO TLDR: value disini belum ngubah value di bill            -->
-        <div class="flex justify-between items-center mt-5">
-          <BaseParagraph msg="Tax" />
-          <input type="number"
-                 class="bg-transparent outline-none border-0 focus:outline-none focus:ring-0 text-right px-0"
-                 v-model="changedTax"
-                 @blur="handleUpdateData"
+        <div class="flex flex-col gap-y-3">
+          <EditablePriceRow
+            v-for="row in chargeRows"
+            :key="row.field"
+            :label="row.label"
+            :value="charges[row.field]"
+            :show-pencil="isScanned"
+            :readonly="saving !== null"
+            :allow-negative="row.field === 'rounding'"
+            @save="value => handleSaveCharge(row.field, value)"
           />
+          <div v-if="bill.bill_data.discount" class="flex justify-between items-center gap-x-5 text-black">
+            <span class="text-lg">Discount</span>
+            <span class="text-base">{{ formatPrice(-Math.abs(bill.bill_data.discount)) }}</span>
+          </div>
         </div>
-        <div class="flex justify-between items-center">
-          <BaseParagraph msg="Service" />
-          <input type="number"
-                 class="bg-transparent outline-none border-0 focus:outline-none focus:ring-0 text-right px-0"
-                 v-model="changedService"
-                 @blur="handleUpdateData"
-          />
+        <div class="flex justify-between items-center gap-x-5 text-lg text-black">
+          <span>Total</span>
+          <span :class="{ 'text-[#5F5F5F]': bill.bill_data.total === 0 }">
+            {{ formatPrice(bill.bill_data.total) }}
+          </span>
         </div>
-        <div class="flex justify-between mt-5">
-          <BaseParagraph className="font-semibold" msg="Total" />
-          <BaseParagraph :msg="bill.bill_data.total.toString()" />
+        <!-- fixed height, so nothing moves under the finger when a save starts -->
+        <div class="flex justify-end items-center h-5 text-sm" aria-live="polite">
+          <BaseSpinner v-if="saving === 'charges'" size="4" />
+          <p v-else-if="saveError?.field === 'charges'" class="text-red-500">{{ saveError.message }}</p>
         </div>
       </section>
     </div>
-    <ReviewItemsModal v-if="isReviewing" @close="toogleReviewing" />
+    <ReviewItemsModal v-if="isReviewing" @close="isReviewing = false" />
     <EditItemModal
       v-model:item="currentSelectedItem"
       :show="showEditItemModal"
@@ -172,12 +272,26 @@ const handleUpdateData = async (): Promise<void> => {
     />
     <AddItemModal :show="showAddItemModal" @close="toggleShowAddItemModal" />
   </div>
-  <div class="w-full flex gap-x-3 mt-auto">
-    <PrevButton @handleClick="router.back()" />
+  <div class="w-full flex justify-center mt-auto">
     <BaseButton
-      msg="Review Items"
+      msg="Continue"
       type="button"
-      @handleClick="toogleReviewing"
+      className="max-w-[180px] h-[60px] rounded-2xl bg-primary-color text-lg text-black hover:text-black"
+      @handleClick="handleContinue"
     />
   </div>
+  <BaseModal v-model:isShowModal="isLeaving">
+    <template #header>
+      <BaseTitle tag="h5" msg="Leave this bill?" />
+    </template>
+    <template #body>
+      <BaseParagraph msg="Your changes are saved. You can continue anytime from the Get Started page." />
+    </template>
+    <template #footer>
+      <div class="flex gap-x-3">
+        <BaseButton msg="Stay" type="button" :outline="true" @handleClick="isLeaving = false" />
+        <BaseButton msg="Leave" type="button" @handleClick="handleLeave" />
+      </div>
+    </template>
+  </BaseModal>
 </template>

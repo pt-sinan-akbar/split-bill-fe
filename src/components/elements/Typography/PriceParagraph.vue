@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { ref } from 'vue'
 import BaseParagraph from './BaseParagraph.vue'
+import { formatPrice } from '@/utils/currency'
 
-const props = defineProps<{
-  price: number
-  className?: string
-}>()
-const className = ref<string>(props.className || '')
-const msg = ref<string>(`Rp ${props.price.toLocaleString()}`)
+withDefaults(
+  defineProps<{
+    price: number
+    className?: string
+  }>(),
+  {
+    className: '',
+  },
+)
 </script>
 
 <template>
-  <BaseParagraph :msg="msg" :className="className" />
+  <BaseParagraph :msg="formatPrice(price)" :className="className" />
 </template>
