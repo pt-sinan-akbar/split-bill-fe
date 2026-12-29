@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, type Ref, ref, watch } from 'vue'
+import { computed, inject, type Ref, ref, shallowRef, watch } from 'vue'
 import AddItemModal from '@/components/BillProcess/BillCreator/AddItemModal.vue'
 import AssignPeopleModal from '@/components/BillProcess/BillCreator/AssignPeopleModal.vue'
 import EditableBillName from '@/components/BillProcess/BillCreator/EditableBillName.vue'
@@ -14,6 +14,7 @@ import BaseSpinner from '@/components/elements/BaseSpinner.vue'
 import type { Bill, BillItem } from '@/types/Bill'
 import router from '@/router'
 import { formatPrice } from '@/utils/currency'
+import { sortByIds, useLongPressSort } from '@/utils/longPressSort'
 import { useNavbarBack } from '@/utils/navbarBack'
 import axios from 'axios'
 
@@ -54,17 +55,23 @@ const getCharges = (): Record<Charge, number> => ({
 // what's shown on the page, ahead of the bill while a change is being saved
 const charges = ref<Record<Charge, number>>(getCharges())
 const billName = ref<string>(bill.value.name)
-watch(bill, () => {
+// null when it's the same as the bill's
+const itemOrder = shallowRef<number[] | null>(null)
+const items = computed<BillItem[]>(() => sortByIds(bill.value.bill_item, itemOrder.value))
+const resetToBill = (): void => {
   charges.value = getCharges()
   billName.value = bill.value.name
-})
+  itemOrder.value = null
+}
+watch(bill, resetToBill)
 
 // only one save of the main page runs at a time, its inputs are read-only meanwhile
-const saving = ref<'name' | 'charges' | null>(null)
-const saveError = ref<{ field: 'name' | 'charges'; message: string } | null>(null)
+type SaveField = 'name' | 'items' | 'charges'
+const saving = ref<SaveField | null>(null)
+const saveError = ref<{ field: SaveField; message: string } | null>(null)
 let currentSave: Promise<boolean> = Promise.resolve(true)
 
-const runSave = async (field: 'name' | 'charges', request: () => Promise<void>): Promise<boolean> => {
+const runSave = async (field: SaveField, request: () => Promise<void>): Promise<boolean> => {
   saving.value = field
   saveError.value = null
   try {
@@ -76,10 +83,17 @@ const runSave = async (field: 'name' | 'charges', request: () => Promise<void>):
     return false
   } finally {
     // back to what the server has, which is the old value if the save failed
-    charges.value = getCharges()
-    billName.value = bill.value.name
+    resetToBill()
     saving.value = null
   }
+}
+
+// starting a drag can save the input that was being edited, so a drop may have to wait for that.
+// If that fails the drop is not saved either, so its error stays visible
+const runSaveAfterCurrent = (field: SaveField, request: () => Promise<void>): void => {
+  currentSave = saving.value
+    ? currentSave.then(isSaved => isSaved && runSave(field, request))
+    : runSave(field, request)
 }
 
 // false if the change that was just made could not be saved
@@ -153,6 +167,20 @@ const handleSaveName = (name: string): void => {
   })
 }
 
+const handleReorderItems = (ids: number[]): void => {
+  itemOrder.value = ids
+  runSaveAfterCurrent('items', async () => {
+    itemOrder.value = ids
+    const response = await axios.put(`/api/v1/bills/${bill.value.id}/dynamic/order`, { item_ids: ids })
+    if (response.status !== 200) {
+      throw new Error('Failed to reorder items')
+    }
+    bill.value = response.data as Bill
+  })
+}
+const itemList = ref<HTMLElement | null>(null)
+useLongPressSort(itemList, ids => handleReorderItems(ids.map(Number)), () => saving.value === null)
+
 const handleSaveCharge = (field: Charge, value: number): void => {
   if (saving.value) return
   if (value < 0 && field !== 'rounding') {
@@ -196,16 +224,19 @@ const handleSaveCharge = (field: Charge, value: number): void => {
       </section>
       <section class="flex flex-col gap-y-6">
         <div class="flex flex-col">
-          <button
-            v-for="item in bill.bill_item"
-            :key="item.id"
-            type="button"
-            class="flex justify-between items-center gap-x-5 w-full py-3 text-black border-b border-black"
-            @click="handleClickBillItem(item)"
-          >
-            <span class="min-w-0 text-lg text-start break-words">{{ item.name }}</span>
-            <span class="shrink-0 text-base">{{ formatPrice(item.subtotal) }}</span>
-          </button>
+          <div ref="itemList" class="flex flex-col">
+            <button
+              v-for="item in items"
+              :key="item.id"
+              :data-id="item.id"
+              type="button"
+              class="flex justify-between items-center gap-x-5 w-full py-3 text-black border-b border-black select-none [-webkit-touch-callout:none]"
+              @click="handleClickBillItem(item)"
+            >
+              <span class="min-w-0 text-lg text-start break-words">{{ item.name }}</span>
+              <span class="shrink-0 text-base">{{ formatPrice(item.subtotal) }}</span>
+            </button>
+          </div>
           <button
             type="button"
             class="flex items-center gap-x-4 w-full py-3 text-lg text-[#5F5F5F]"
@@ -227,6 +258,9 @@ const handleSaveCharge = (field: Charge, value: number): void => {
             </svg>
             Add new item
           </button>
+          <p v-if="saveError?.field === 'items'" role="alert" class="text-sm text-red-500">
+            {{ saveError.message }}
+          </p>
         </div>
         <div class="flex flex-col gap-y-3">
           <EditablePriceRow
@@ -252,7 +286,7 @@ const handleSaveCharge = (field: Charge, value: number): void => {
         </div>
         <!-- fixed height, so nothing moves under the finger when a save starts -->
         <div class="flex justify-end items-center h-5 text-sm" aria-live="polite">
-          <BaseSpinner v-if="saving === 'charges'" size="4" />
+          <BaseSpinner v-if="saving === 'items' || saving === 'charges'" size="4" />
           <p v-else-if="saveError?.field === 'charges'" class="text-red-500">{{ saveError.message }}</p>
         </div>
       </section>
@@ -272,7 +306,11 @@ const handleSaveCharge = (field: Charge, value: number): void => {
     />
     <AddItemModal :show="showAddItemModal" @close="toggleShowAddItemModal" />
   </div>
-  <div class="w-full flex justify-center mt-auto">
+  <div class="w-full flex flex-col items-center gap-y-4 mt-auto">
+    <p class="w-full text-start text-[#5F5F5F]">
+      Tip:<br />
+      Long-press to drag and re-order items
+    </p>
     <BaseButton
       msg="Continue"
       type="button"

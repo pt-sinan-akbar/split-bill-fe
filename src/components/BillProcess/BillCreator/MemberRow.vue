@@ -10,6 +10,8 @@ const props = defineProps<{
   qty: number | null
   // whether the edit and delete buttons are revealed, the parent keeps only one row open
   open: boolean
+  // held by a long-press, moving it now changes the order instead of swiping
+  lifted: boolean
 }>()
 
 const emit = defineEmits<{
@@ -44,6 +46,13 @@ const cancelDrag = (): void => {
   dragStart = null
   dragOffset.value = null
 }
+
+watch(
+  () => props.lifted,
+  isLifted => {
+    if (isLifted) cancelDrag()
+  },
+)
 
 const handlePointerMove = (event: PointerEvent): void => {
   if (!dragStart) return
@@ -135,7 +144,11 @@ const commitEdit = (): void => {
 </script>
 
 <template>
-  <div ref="row" class="relative overflow-hidden border-b-2 border-black">
+  <div
+    ref="row"
+    class="relative overflow-hidden border-b-2 border-black [-webkit-touch-callout:none]"
+    :data-no-drag="open || isEditing || undefined"
+  >
     <div
       class="flex relative z-10 items-center gap-x-[18px] px-2 py-3 text-lg text-black select-none touch-pan-y"
       :class="[
