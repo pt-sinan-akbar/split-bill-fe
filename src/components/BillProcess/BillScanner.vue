@@ -1,11 +1,10 @@
 <script setup lang="ts">
-import { ref, onMounted, inject, type Ref } from 'vue'
+import { ref, onMounted, inject, watch, type Ref } from 'vue'
 import BaseButton from '../elements/BaseButton.vue'
 import BaseParagraph from '../elements/Typography/BaseParagraph.vue'
 import BaseTitle from '../elements/Typography/BaseTitle.vue'
 import CropperContainer from '../Croppper/Index.vue'
 import BaseModal from '../elements/Modal/BaseModal.vue'
-import BaseSpinner from '../elements/BaseSpinner.vue'
 import axios from 'axios'
 import router from '@/router'
 
@@ -160,21 +159,53 @@ const extractBillData = async () => {
 const uploadBill = () => {
   extractBillData()
 }
+
+// Continue is at the bottom of the page, the loading page starts at the top
+watch(
+  isLoading,
+  loading => {
+    if (loading) window.scrollTo(0, 0)
+  },
+  { flush: 'post' },
+)
 </script>
 
 <template>
+  <!-- always mounted, so that screen readers announce the content added to it -->
+  <div role="status" :class="{ 'sr-only': !isLoading }">
+    <div
+      v-if="isLoading"
+      class="flex flex-col items-center text-center font-medium text-[#5F5F5F]"
+    >
+      <BaseTitle
+        tag="h4"
+        msg="Processing bill"
+        className="text-black dark:text-black"
+      />
+      <p class="mt-[60px] max-w-60 text-lg leading-[21px]">
+        Please wait, we’re currently processing your bill...
+      </p>
+      <img
+        src="/foto-bersama.png"
+        width="300"
+        height="300"
+        alt="Friends sitting around a table with drinks"
+        class="mt-[120px] max-w-[calc(100vw-2rem)]"
+      />
+      <p class="mt-3 max-w-[200px] text-sm leading-4">
+        While waiting, enjoy these random pics
+      </p>
+    </div>
+  </div>
+  <!-- v-show: the camera and the captured image live in these elements -->
   <section
+    v-show="!isLoading"
     class="flex flex-col justify-between gap-y-3 text-center w-full h-full"
   >
     <div class="flex flex-col gap-y-2">
       <BaseTitle tag="h5" msg="Scan your bill" />
       <BaseParagraph msg="it will split to everyone" />
     </div>
-    
-      <div v-if="isLoading" class="fixed inset-0 z-[100] h-screen w-screen bg-white/80 flex flex-col items-center justify-center">
-        <BaseSpinner />
-        <BaseParagraph msg="Extracting data with AI..." class="mt-4 animate-pulse !h-auto" />
-      </div>
 
     <video
       ref="video"
@@ -240,9 +271,8 @@ const uploadBill = () => {
           @handleClick="uploadBill"
         >
           <span class="flex items-center justify-center gap-x-3">
-            {{ isLoading ? 'Processing...' : 'Continue' }}
+            Continue
             <svg
-              v-if="!isLoading"
               class="shrink-0"
               aria-hidden="true"
               xmlns="http://www.w3.org/2000/svg"
