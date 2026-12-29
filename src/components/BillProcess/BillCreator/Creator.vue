@@ -5,7 +5,7 @@ import AssignPeopleModal from '@/components/BillProcess/BillCreator/AssignPeople
 import EditableBillName from '@/components/BillProcess/BillCreator/EditableBillName.vue'
 import EditablePriceRow from '@/components/BillProcess/BillCreator/EditablePriceRow.vue'
 import EditItemModal from '@/components/BillProcess/BillCreator/EditItemModal.vue'
-import ReviewItemsModal from '@/components/BillProcess/BillCreator/ReviewItemsModal.vue'
+import FinalCheckModal from '@/components/BillProcess/BillCreator/FinalCheckModal.vue'
 import BaseButton from '@/components/elements/BaseButton.vue'
 import BaseTitle from '@/components/elements/Typography/BaseTitle.vue'
 import BaseParagraph from '@/components/elements/Typography/BaseParagraph.vue'
@@ -257,7 +257,7 @@ const handleSaveCharge = (field: Charge, value: number): void => {
         </div>
       </section>
     </div>
-    <ReviewItemsModal v-if="isReviewing" @close="isReviewing = false" />
+    <FinalCheckModal v-if="isReviewing" @close="isReviewing = false" />
     <EditItemModal
       v-model:item="currentSelectedItem"
       :show="showEditItemModal"
