@@ -29,6 +29,8 @@ const isSaving = ref<boolean>(false)
 const errMsg = ref<string>('')
 
 const handleBack = (): void => {
+  // a save that finishes after closing would toggle the modal open again
+  if (isSaving.value) return
   errMsg.value = ''
   emit('close')
 }
