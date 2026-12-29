@@ -33,3 +33,16 @@ p,
 td:focus {
   outline: none;
 }
+
+/* a row lifted by a long-press, and the copy of it that follows the finger */
+.sortable-chosen {
+  position: relative;
+  z-index: 1;
+  background-color: #FFFFFF;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+}
+
+/* the place it will be dropped at */
+.sortable-ghost {
+  opacity: 0.3;
+}

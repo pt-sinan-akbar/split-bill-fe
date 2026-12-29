@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, type Ref, ref, watch } from 'vue'
+import { computed, inject, nextTick, type Ref, ref, shallowRef, watch } from 'vue'
 import MemberRow from '@/components/BillProcess/BillCreator/MemberRow.vue'
 import PencilIcon from '@/components/BillProcess/BillCreator/PencilIcon.vue'
 import BaseButton from '@/components/elements/BaseButton.vue'
@@ -7,6 +7,7 @@ import BaseSpinner from '@/components/elements/BaseSpinner.vue'
 import SliderModal from '@/components/elements/Modal/SliderModal.vue'
 import type { Bill, BillItem, BillMemberItem, BillMember } from '@/types/Bill'
 import { formatPrice } from '@/utils/currency'
+import { sortByIds, useLongPressSort } from '@/utils/longPressSort'
 import axios from 'axios'
 
 // stays mounted while hidden, so split mode, tip and messages survive a trip to the edit modal
@@ -37,6 +38,7 @@ const modeTips = {
 const generalTips = [
   'Swipe left to edit person name or delete',
   'You may delete this item by going to edit page then click delete button',
+  'Long-press to drag and re-order people',
 ]
 const tip = ref<string>('')
 
@@ -95,6 +97,34 @@ const changeMember = (request: () => Promise<void>, failMessage: string): void =
     }
   })
 }
+
+// the order that is being saved, null when it's the same as the bill's
+const memberOrder = shallowRef<number[] | null>(null)
+const members = computed<BillMember[]>(() => sortByIds(bill.value.bill_member, memberOrder.value))
+
+const handleReorderMembers = (ids: number[]): void => {
+  memberOrder.value = ids
+  changeMember(async () => {
+    try {
+      const response = await axios.put(`/api/v1/bills/${bill.value.id}/dynamic/order`, {
+        // people may have been added or deleted by an earlier change
+        member_ids: sortByIds(bill.value.bill_member, ids).map(member => member.id),
+      })
+      if (response.status !== 200) {
+        throw new Error('Failed to reorder members')
+      }
+      // the open item keeps its own list, so an unsaved assignment is not lost
+      bill.value = response.data as Bill
+    } finally {
+      // a newer order may be waiting for its turn already
+      if (memberOrder.value === ids) {
+        memberOrder.value = null
+      }
+    }
+  }, 'Failed to save the order, please try again')
+}
+const memberList = ref<HTMLElement | null>(null)
+const liftedMemberId = useLongPressSort(memberList, ids => handleReorderMembers(ids.map(Number)))
 
 const startAdding = async (): Promise<void> => {
   isAdding.value = true
@@ -390,15 +420,17 @@ const handleDeleteMember = (memberId: number | undefined): void => {
             Split equally
           </button>
         </div>
-        <div>
+        <div ref="memberList">
           <MemberRow
-            v-for="member in bill.bill_member"
+            v-for="member in members"
             :key="member.id"
+            :data-id="member.id"
             :member="member"
             :selected="isMemberHasThisItemInternal(member.id)"
             :show-qty="isMemberHasThisItemInternal(member.id) && splitMode === 'person'"
             :qty="getItemQtyForThisMemberInternal(member.id)"
             :open="openMemberId === member.id"
+            :lifted="liftedMemberId === String(member.id)"
             @select="handleSelectUser(member)"
             @change-quantity="operation => changeQuantity(member, operation)"
             @toggle-open="isOpen => toggleOpenMember(member.id, isOpen)"
