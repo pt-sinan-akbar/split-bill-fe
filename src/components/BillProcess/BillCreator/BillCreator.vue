@@ -9,6 +9,7 @@ import Share from '@/components/BillProcess/BillCreator/Share.vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
 import { useHead } from '@unhead/vue'
+import { isUnfinishedBill, removeDraft, saveDraft } from '@/utils/draftBills'
 
 const route = useRoute();
 const billId = route.params.id as string;
@@ -37,7 +38,7 @@ async function fetchData(id: string) {
     data.value = await useBill(id)
     error.value = null
     const ocrBill = data.value.raw_image !== null
-    const unfinishedBill = data.value.bill_member.every(member => member.price_owe === null)
+    const unfinishedBill = isUnfinishedBill(data.value)
     maxStep.value = ocrBill ? 4 : 3;
     currStep.value = unfinishedBill ? (ocrBill ? 2 : 1) : (ocrBill ? 4 : 3)
     internalProgress.value = unfinishedBill ? InternalProgress.CREATOR : InternalProgress.SHARE;
@@ -65,6 +66,15 @@ watch(internalProgress, (newVal) => {
     currStep.value = maxStep.value === 4 ? 3 : 2
   } else if (newVal === InternalProgress.SHARE) {
     currStep.value = maxStep.value === 4 ? 4 : 3
+  }
+})
+
+// Keep the drafts on the Get Started page in step with this bill
+watch([() => data.value?.name, internalProgress], ([name, progress]) => {
+  if (progress === InternalProgress.SHARE) {
+    removeDraft(billId)
+  } else if (name !== undefined) {
+    saveDraft(billId, name)
   }
 })
 

@@ -13,29 +13,17 @@ import type { Bill } from '@/types/Bill'
 import axios from 'axios'
 import BaseSpinner from '@/components/elements/BaseSpinner.vue'
 import { useHead } from '@unhead/vue'
+import { getDrafts, isUnfinishedBill, removeDraft, saveDraft } from '@/utils/draftBills'
+import type { DraftBill } from '@/utils/draftBills'
 
-interface DraftBill {
-  id: string
-  name: string
-  total: string
+interface DraftBillRow extends DraftBill {
+  total?: string
 }
 
 const showManualCreationModal: Ref<boolean, boolean> = ref<boolean>(false)
 const toggleManualModal = () => (showManualCreationModal.value = !showManualCreationModal.value)
 
-// this should've been saved in local storage
-const draftBills = ref<DraftBill[]>([
-  {
-    id: '1',
-    name: 'Rocky Anggrek',
-    total: 'Rp30.000',
-  },
-  {
-    id: '2',
-    name: 'Cove at Batavia PIK',
-    total: 'Rp500.000',
-  },
-])
+const draftBills = ref<DraftBillRow[]>(getDrafts())
 const manualBillName = ref<string>('')
 const createManualLoading = ref<boolean>(false)
 const createManualError = ref<string | null>(null)
@@ -53,6 +41,36 @@ const createBill = async (name: string): Promise<Bill> => {
     throw new Error('API Call Failed: ' + (error instanceof Error ? error.message : 'Unknown Error'))
   }
 }
+
+const formatTotal = (total: number): string =>
+  `Rp${total.toLocaleString('id-ID', { maximumFractionDigits: 2 })}`
+
+const dropDraft = (id: string) => {
+  removeDraft(id)
+  draftBills.value = draftBills.value.filter(draft => draft.id !== id)
+}
+
+const refreshDraft = async (draft: DraftBillRow) => {
+  try {
+    const { data: bill } = await axios.get<Bill>(`/api/v1/bills/${draft.id}`)
+    if (!isUnfinishedBill(bill)) {
+      dropDraft(draft.id)
+      return
+    }
+    draft.name = bill.name
+    saveDraft(draft.id, bill.name)
+    draft.total = formatTotal(bill.bill_data.total)
+  } catch (error) {
+    // The API answers 404 for every lookup error, only the message tells a missing bill apart
+    if (axios.isAxiosError(error) && error.response?.data?.message === 'record not found') {
+      dropDraft(draft.id)
+      return
+    }
+    console.error('Error fetching draft bill:', error)
+  }
+}
+
+draftBills.value.forEach(refreshDraft)
 
 const createManualBill = async () => {
   console.log('create manual bill with name: ', manualBillName.value)
@@ -124,15 +142,15 @@ useHead({
       </div>
     </div>
     <div class="flex flex-col gap-y-2 mt-12">
-      <BaseTitle tag="h6" msg="Continue unfinished split bill" />
-      <div class="flex flex-col divide-y-2" v-if="draftBills.length > 0">
+      <BaseTitle tag="h6" className="font-normal" msg="Continue unfinished split bill" />
+      <div class="flex flex-col" v-if="draftBills.length > 0">
         <RouterLink :to="{ name: 'bill-creator-id', params: { id: draftBill.id } }"
-                    class="flex justify-between py-4" v-for="draftBill in draftBills" :key="draftBill.id">
-          <div class="flex gap-x-4">
-            <BaseParagraph :msg="draftBill.name" />
-            <BaseParagraph :msg="draftBill.total" />
+                    class="flex justify-between items-center min-h-14 border-b border-black" v-for="draftBill in draftBills" :key="draftBill.id">
+          <div class="flex gap-x-6 items-center min-w-0 text-left">
+            <BaseParagraph className="text-lg text-black min-w-0 break-words" :msg="draftBill.name" />
+            <BaseParagraph v-if="draftBill.total" className="text-black whitespace-nowrap" :msg="draftBill.total" />
           </div>
-          <div class="pr-4">
+          <div class="px-2">
             <svg width="24px" height="24px" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
               <path d="M5 12H19M19 12L13 6M19 12L13 18" stroke="#000000"
                     stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
