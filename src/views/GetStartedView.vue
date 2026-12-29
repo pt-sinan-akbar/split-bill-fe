@@ -155,7 +155,6 @@ useHead({
         <div class="flex-col w-full">
           <BaseInput
             v-model:model-value="manualBillName"
-            placeholder=""
             label="Name"
             type="text"
           />
