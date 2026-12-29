@@ -98,13 +98,13 @@ const upsertContact = async (): Promise<BillOwner> => {
 </script>
 
 <template>
-  <form class="flex flex-col gap-y-5">
+  <form class="w-full flex flex-col gap-y-5">
     <div class="flex flex-col gap-y-10">
       <section class="flex flex-col gap-y-3">
-        <BaseTitle className="text-center" tag="h5" msg="Insert Your Details" />
+        <BaseTitle className="text-center" tag="h5" msg="Insert your detail" />
         <BaseParagraph
-          className="text-center"
-          msg="To let your friends knows where to pay"
+          className="text-center text-sm font-medium text-[#5F5F5F]"
+          msg="Just one more step, this to let your friends knows where to pay"
         />
       </section>
       <div class="flex flex-col gap-y-10">
@@ -131,8 +131,13 @@ const upsertContact = async (): Promise<BillOwner> => {
       />
     </div>
   </form>
-  <div class="w-full flex gap-x-3 mt-auto">
+  <div class="w-full flex flex-col items-center gap-y-3 mt-auto">
+    <BaseButton
+      msg="Continue"
+      type="submit"
+      className="max-w-[240px] h-[60px] rounded-2xl bg-primary-color text-lg text-black hover:text-black"
+      @handleClick="handleSubmit"
+    />
     <PrevButton @handleClick="handleBack" />
-    <BaseButton msg="Continue" type="submit" @handleClick="handleSubmit" />
   </div>
 </template>
