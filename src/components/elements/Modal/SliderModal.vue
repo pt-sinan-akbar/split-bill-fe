@@ -28,7 +28,9 @@ onMounted(() => {
   const bodyHeight = body.value.offsetHeight
   const footerHeight = footer.value.offsetHeight
   const wrapperHeight = (headerHeight + bodyHeight + footerHeight) * 1.5
-  panel.value.style.height = `${(wrapperHeight < (screen.height * 0.8) ? wrapperHeight : (screen.height * 0.8))}px`
+  // not screen.height, that includes the browser's own toolbars
+  // only a minimum, the panel grows with its content
+  panel.value!.style.minHeight = `${Math.min(wrapperHeight, window.innerHeight * 0.8)}px`
   panel.value.classList.add('open')
 })
 
@@ -58,7 +60,9 @@ const onDrag = e => {
     MIN_HEIGHT,
   )
 
-  panel.value.style.height = `${newHeight}vh`
+  panel.value.style.height = `${(newHeight / 100) * window.innerHeight}px`
+  panel.value!.style.minHeight = '0'
+  panel.value!.style.maxHeight = '100dvh'
   panel.value.style.transition = 'none'
 }
 
@@ -89,7 +93,10 @@ const stopDragging = () => {
   left: 0;
   right: 0;
   bottom: -100vh;
-  max-height: 100vh !important;
+  display: flex;
+  flex-direction: column;
+  max-height: 90vh;
+  max-height: 90dvh;
   background: white;
   border-radius: 16px 16px 0 0;
   transform: translateY(100%);
@@ -123,8 +130,13 @@ const stopDragging = () => {
 }
 
 .modal-wrapper {
-  height: auto;
-  padding: 30px;
+  flex: 1 1 auto;
+  min-height: 0;
+  /* room for the drag handle */
+  margin-top: 30px;
+  padding: 0 30px max(30px, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .panel-handle {
@@ -140,7 +152,16 @@ const stopDragging = () => {
 .panel-footer {
   width: inherit;
   height: auto;
+  flex-shrink: 0;
   overflow-y: hidden;
+}
+
+/* scrolls when the panel is full, so the header and footer stay in view */
+.panel-content {
+  flex: 1 1 auto;
+  min-height: 96px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 </style>
 
@@ -157,7 +178,7 @@ const stopDragging = () => {
     </div>
     <div
       ref="wrapper"
-      class="flex flex-col justify-center items-center gap-y-5 modal-wrapper container"
+      class="flex flex-col items-center gap-y-5 modal-wrapper container"
     >
       <div class="modal-header" ref="header">
         <slot name="header"></slot>

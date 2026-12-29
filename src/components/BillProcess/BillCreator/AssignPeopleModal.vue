@@ -44,7 +44,7 @@ const isAdding = ref<boolean>(false)
 const isCreating = ref<boolean>(false)
 const newMemberName = ref<string>('')
 const newMemberInput = ref<HTMLInputElement | null>(null)
-const memberList = ref<HTMLElement | null>(null)
+const listEnd = ref<HTMLElement | null>(null)
 
 // only changes when another item is opened or this one is done, not on a trip to the edit modal
 watch(() => item.value.id, id => {
@@ -126,7 +126,7 @@ const addNewMember = (): void => {
       isCreating.value = false
     }
     await nextTick()
-    memberList.value?.scrollTo?.({ top: memberList.value.scrollHeight })
+    listEnd.value?.scrollIntoView?.({ block: 'nearest' })
   }, 'Failed to add person, please try again')
 }
 
@@ -386,8 +386,7 @@ const handleDeleteMember = (memberId: number | undefined): void => {
             Split equally
           </button>
         </div>
-        <!-- the modal itself doesn't scroll, so a long list must not push Done off the screen -->
-        <div ref="memberList" class="max-h-[max(148px,calc(80vh-420px))] overflow-y-auto">
+        <div>
           <MemberRow
             v-for="member in bill.bill_member"
             :key="member.id"
@@ -428,15 +427,16 @@ const handleDeleteMember = (memberId: number | undefined): void => {
           <span class="w-12 h-12 shrink-0 rounded-full bg-[#D9D9D9]" />
           Add new...
         </button>
-        <!-- fixed height, so Done doesn't move under the finger when a message comes or goes -->
-        <div class="min-h-10 text-sm text-start">
-          <p v-if="errMsg" role="alert" class="text-red-500">{{ errMsg }}</p>
-          <p v-else-if="warning" role="alert" class="text-yellow-600">{{ warning }}</p>
-        </div>
+        <div ref="listEnd" />
       </div>
     </template>
     <template v-slot:fotoer>
       <div class="flex flex-col items-center gap-y-3">
+        <!-- fixed height, so Done doesn't move under the finger when a message comes or goes -->
+        <div class="w-full min-h-10 text-sm text-start">
+          <p v-if="errMsg" role="alert" class="text-red-500">{{ errMsg }}</p>
+          <p v-else-if="warning" role="alert" class="text-yellow-600">{{ warning }}</p>
+        </div>
         <p class="w-full text-start text-[#5F5F5F]">
           Tip:<br />
           {{ tip }}
