@@ -96,9 +96,15 @@ useHead({
           <RouterLink :to="{ name: 'scan-bill' }">
             <BaseButton
               msg="Scan receipt"
-              className="py-3 px-16 bg-primary-color rounded-3xl text-black"
+              className="h-12 w-60 px-6 bg-primary-color rounded-2xl text-black text-lg"
               type="button"
-            />
+            >
+              <template v-slot:icon>
+                <svg class="mr-6 shrink-0" aria-hidden="true" width="31" height="29" viewBox="0 0 31 29" fill="currentColor" stroke="currentColor" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M0.5 15.1519H30.5M2.64286 0.5C1.45759 0.5 0.5 1.39375 0.5 2.5V8.5C0.5 9.60625 1.45759 10.5 2.64286 10.5C3.82813 10.5 4.78571 9.60625 4.78571 8.5V4.5H9.07143C10.2567 4.5 11.2143 3.60625 11.2143 2.5C11.2143 1.39375 10.2567 0.5 9.07143 0.5H2.64286ZM4.78571 20.5C4.78571 19.3937 3.82813 18.5 2.64286 18.5C1.45759 18.5 0.5 19.3937 0.5 20.5V26.5C0.5 27.6062 1.45759 28.5 2.64286 28.5H9.07143C10.2567 28.5 11.2143 27.6062 11.2143 26.5C11.2143 25.3937 10.2567 24.5 9.07143 24.5H4.78571V20.5ZM21.9286 0.5C20.7433 0.5 19.7857 1.39375 19.7857 2.5C19.7857 3.60625 20.7433 4.5 21.9286 4.5H26.2143V8.5C26.2143 9.60625 27.1719 10.5 28.3571 10.5C29.5424 10.5 30.5 9.60625 30.5 8.5V2.5C30.5 1.39375 29.5424 0.5 28.3571 0.5H21.9286ZM30.5 20.5C30.5 19.3937 29.5424 18.5 28.3571 18.5C27.1719 18.5 26.2143 19.3937 26.2143 20.5V24.5H21.9286C20.7433 24.5 19.7857 25.3937 19.7857 26.5C19.7857 27.6062 20.7433 28.5 21.9286 28.5H28.3571C29.5424 28.5 30.5 27.6062 30.5 26.5V20.5Z"/>
+                </svg>
+              </template>
+            </BaseButton>
           </RouterLink>
         </div>
         <BaseParagraph className="text-sm text-gray-700" msg="Our system will process your receipt automatically
@@ -112,10 +118,16 @@ useHead({
         <div class="flex justify-center">
           <BaseButton
             msg="Create bill manually"
-            className="py-3 px-12 w-fit bg-primary-color rounded-3xl text-black"
+            className="h-12 w-60 px-3.5 bg-primary-color rounded-2xl text-black text-lg"
             type="button"
             @handleClick="toggleManualModal"
-          />
+          >
+            <template v-slot:icon>
+              <svg class="mr-1.5 shrink-0" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
+                <path d="M19 12.998H13V18.998H11V12.998H5V10.998H11V4.99805H13V10.998H19V12.998Z"/>
+              </svg>
+            </template>
+          </BaseButton>
         </div>
         <BaseParagraph className="text-sm text-gray-700" msg="Using our bill creator, you can add items on your
                                                       bill, add people that will join your split bill, and
