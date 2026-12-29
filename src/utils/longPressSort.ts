@@ -15,7 +15,7 @@ const swallowClick = (event: Event): void => {
 }
 
 // Long-press to lift a row of the list, then drag it to its new place.
-// Rows need a data-id, anything inside data-no-drag can't start a drag.
+// Rows need a data-id, anything inside data-no-drag can't start a drag and data-drag-handle needs no long-press.
 // Returns the data-id of the lifted row
 export const useLongPressSort = (
   list: Ref<HTMLElement | null>,
@@ -53,7 +53,14 @@ export const useLongPressSort = (
     }
   }
 
+  // runs before SortableJS handles the same press
+  const setDelay = (event: Event): void => {
+    const isHandle = !!(event.target as Element).closest('[data-drag-handle]')
+    sortable?.option('delay', isHandle ? 0 : PRESS_DELAY)
+  }
+
   const create = (el: HTMLElement): void => {
+    el.addEventListener('pointerdown', setDelay, true)
     el.addEventListener('touchmove', preventWhileLifted, { passive: false })
     el.addEventListener('contextmenu', preventWhileLifted)
     sortable = Sortable.create(el, {
@@ -107,6 +114,7 @@ export const useLongPressSort = (
     if (liftedId.value !== null) {
       Sortable.ghost?.remove()
     }
+    sortable.el.removeEventListener('pointerdown', setDelay, true)
     sortable.el.removeEventListener('touchmove', preventWhileLifted)
     sortable.el.removeEventListener('contextmenu', preventWhileLifted)
     sortable.destroy()

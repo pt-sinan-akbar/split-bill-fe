@@ -2,6 +2,7 @@
 import { computed, inject, type Ref, ref, shallowRef, watch } from 'vue'
 import AddItemModal from '@/components/BillProcess/BillCreator/AddItemModal.vue'
 import AssignPeopleModal from '@/components/BillProcess/BillCreator/AssignPeopleModal.vue'
+import ChargeBaseModal from '@/components/BillProcess/BillCreator/ChargeBaseModal.vue'
 import EditableBillName from '@/components/BillProcess/BillCreator/EditableBillName.vue'
 import EditablePriceRow from '@/components/BillProcess/BillCreator/EditablePriceRow.vue'
 import EditItemModal from '@/components/BillProcess/BillCreator/EditItemModal.vue'
@@ -13,7 +14,7 @@ import BaseModal from '@/components/elements/Modal/BaseModal.vue'
 import BaseSpinner from '@/components/elements/BaseSpinner.vue'
 import type { Bill, BillItem } from '@/types/Bill'
 import router from '@/router'
-import { formatPrice } from '@/utils/currency'
+import { formatPercentage, formatPrice } from '@/utils/currency'
 import { sortByIds, useLongPressSort } from '@/utils/longPressSort'
 import { useNavbarBack } from '@/utils/navbarBack'
 import axios from 'axios'
@@ -42,11 +43,6 @@ const currentSelectedItem = ref<BillItem>(emptyItem())
 const isScanned = computed<boolean>(() => bill.value.raw_image !== null)
 
 type Charge = 'tax' | 'service' | 'rounding'
-const chargeRows: Array<{ field: Charge; label: string }> = [
-  { field: 'tax', label: 'Tax' },
-  { field: 'service', label: 'Service' },
-  { field: 'rounding', label: 'Rounding' },
-]
 const getCharges = (): Record<Charge, number> => ({
   tax: bill.value.bill_data.tax,
   service: bill.value.bill_data.service,
@@ -55,11 +51,19 @@ const getCharges = (): Record<Charge, number> => ({
 // what's shown on the page, ahead of the bill while a change is being saved
 const charges = ref<Record<Charge, number>>(getCharges())
 const billName = ref<string>(bill.value.name)
+// how the receipt counts tax and service, this never changes an amount
+type ChargeOrder = { service_first: boolean; compound_charge: boolean }
+const getChargeOrder = (): ChargeOrder => ({
+  service_first: bill.value.bill_data.service_first ?? false,
+  compound_charge: bill.value.bill_data.compound_charge ?? false,
+})
+const chargeOrder = ref<ChargeOrder>(getChargeOrder())
 // null when it's the same as the bill's
 const itemOrder = shallowRef<number[] | null>(null)
 const items = computed<BillItem[]>(() => sortByIds(bill.value.bill_item, itemOrder.value))
 const resetToBill = (): void => {
   charges.value = getCharges()
+  chargeOrder.value = getChargeOrder()
   billName.value = bill.value.name
   itemOrder.value = null
 }
@@ -113,6 +117,7 @@ const isReviewing = ref<boolean>(false)
 const showAssignModal = ref<boolean>(false)
 const showEditItemModal = ref<boolean>(false)
 const showAddItemModal = ref<boolean>(false)
+const showChargeBaseModal = ref<boolean>(false)
 
 const handleContinue = async (): Promise<void> => {
   if (await waitForSave()) {
@@ -181,6 +186,52 @@ const handleReorderItems = (ids: number[]): void => {
 const itemList = ref<HTMLElement | null>(null)
 useLongPressSort(itemList, ids => handleReorderItems(ids.map(Number)), () => saving.value === null)
 
+const orderedCharges = computed<Array<{ field: 'tax' | 'service'; label: string; note: string }>>(() => {
+  const tax = { field: 'tax' as const, label: 'Tax' }
+  const service = { field: 'service' as const, label: 'Service' }
+  const ordered = chargeOrder.value.service_first ? [service, tax] : [tax, service]
+  return ordered.map((row, index) => {
+    const first = ordered[0].field
+    const isCompound = index === 1 && chargeOrder.value.compound_charge
+    const amount = charges.value[row.field]
+    const base = bill.value.bill_data.sub_total + (isCompound ? charges.value[first] : 0)
+    const note = amount && base
+      ? `${formatPercentage(amount, base)} of subtotal${isCompound ? ` + ${first}` : ''}`
+      : ''
+    return { ...row, note }
+  })
+})
+
+const saveChargeData = async (data: Record<Charge, number> & Partial<ChargeOrder>): Promise<void> => {
+  const response = await axios.put(`/api/v1/bills/${bill.value.id}/dynamic/data`, data)
+  if (response.status === 200) {
+    bill.value = response.data as Bill
+  } else if (response.status !== 202) {
+    throw new Error('Failed to update bill data')
+  }
+}
+
+const handleSaveChargeOrder = (order: ChargeOrder): void => {
+  chargeOrder.value = order
+  runSaveAfterCurrent('charges', async () => {
+    chargeOrder.value = order
+    await saveChargeData({ ...getCharges(), ...order })
+  })
+}
+const chargeList = ref<HTMLElement | null>(null)
+useLongPressSort(
+  chargeList,
+  ([first]) => handleSaveChargeOrder({ service_first: first === 'service', compound_charge: false }),
+  () => saving.value === null,
+)
+
+const handleSaveChargeBase = (compound: boolean): void => {
+  showChargeBaseModal.value = false
+  if (compound !== chargeOrder.value.compound_charge) {
+    handleSaveChargeOrder({ ...chargeOrder.value, compound_charge: compound })
+  }
+}
+
 const handleSaveCharge = (field: Charge, value: number): void => {
   if (saving.value) return
   if (value < 0 && field !== 'rounding') {
@@ -188,14 +239,7 @@ const handleSaveCharge = (field: Charge, value: number): void => {
     return
   }
   charges.value[field] = value
-  currentSave = runSave('charges', async () => {
-    const response = await axios.put(`/api/v1/bills/${bill.value.id}/dynamic/data`, charges.value)
-    if (response.status === 200) {
-      bill.value = response.data as Bill
-    } else if (response.status !== 202) {
-      throw new Error('Failed to update bill data')
-    }
-  })
+  currentSave = runSave('charges', () => saveChargeData(charges.value))
 }
 </script>
 
@@ -263,15 +307,29 @@ const handleSaveCharge = (field: Charge, value: number): void => {
           </p>
         </div>
         <div class="flex flex-col gap-y-3">
+          <div ref="chargeList" class="flex flex-col gap-y-3">
+            <EditablePriceRow
+              v-for="(row, index) in orderedCharges"
+              :key="row.field"
+              :data-id="row.field"
+              :label="row.label"
+              :value="charges[row.field]"
+              :show-pencil="isScanned"
+              :readonly="saving !== null"
+              sortable
+              :note="row.note"
+              :is-note-editable="index === 1"
+              @save="value => handleSaveCharge(row.field, value)"
+              @edit-note="showChargeBaseModal = true"
+            />
+          </div>
           <EditablePriceRow
-            v-for="row in chargeRows"
-            :key="row.field"
-            :label="row.label"
-            :value="charges[row.field]"
+            label="Rounding"
+            :value="charges.rounding"
             :show-pencil="isScanned"
             :readonly="saving !== null"
-            :allow-negative="row.field === 'rounding'"
-            @save="value => handleSaveCharge(row.field, value)"
+            allow-negative
+            @save="value => handleSaveCharge('rounding', value)"
           />
           <div v-if="bill.bill_data.discount" class="flex justify-between items-center gap-x-5 text-black">
             <span class="text-lg">Discount</span>
@@ -304,12 +362,23 @@ const handleSaveCharge = (field: Charge, value: number): void => {
       @edit="toogleBetweenAssignAndEdit"
       @done="handleAssignDone"
     />
+    <ChargeBaseModal
+      v-if="showChargeBaseModal"
+      :charge="orderedCharges[1].field"
+      :first-charge="orderedCharges[0].field"
+      :amount="charges[orderedCharges[1].field]"
+      :first-amount="charges[orderedCharges[0].field]"
+      :subtotal="bill.bill_data.sub_total"
+      :compound="chargeOrder.compound_charge"
+      @close="showChargeBaseModal = false"
+      @save="handleSaveChargeBase"
+    />
     <AddItemModal :show="showAddItemModal" @close="toggleShowAddItemModal" />
   </div>
   <div class="w-full flex flex-col items-center gap-y-4 mt-auto">
     <p class="w-full text-start text-[#5F5F5F]">
       Tip:<br />
-      Long-press to drag and re-order items
+      Long-press to drag and re-order items, tax or service
     </p>
     <BaseButton
       msg="Continue"

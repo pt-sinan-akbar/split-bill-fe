@@ -9,6 +9,12 @@ export const formatPrice = (price: number): string => {
   return `${rounded < 0 ? '-' : ''}Rp${idFormat.format(Math.abs(rounded))}`
 }
 
+const percentageFormat = new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 })
+
+// how much amount is of base, 3300 of 60000 -> "5,5%"
+export const formatPercentage = (amount: number, base: number): string =>
+  `${percentageFormat.format((amount / base) * 100)}%`
+
 // plain text to type in, 1250.5 -> "1250,5". 0 is empty so there's nothing to clear first
 export const toPriceInput = (price: number): string => {
   const rounded = roundPrice(price)

@@ -21,6 +21,9 @@ export interface BillData {
   service: number,
   tax: number,
   rounding?: number, // may be negative, missing until the backend supports it
+  // how the receipt counts tax and service, for display only. Missing is false
+  service_first?: boolean, // service comes before tax
+  compound_charge?: boolean, // the second one is counted from the subtotal plus the first one
   sub_total: number,
   total: number,
   created_at: string,
