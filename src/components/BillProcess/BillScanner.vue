@@ -20,7 +20,9 @@ const cropperRef = ref<InstanceType<typeof CropperContainer> | null>(null)
 const imgClass = ref<string>('w-full h-full object-cover border-0 ')
 const isLoading = ref<boolean>(false)
 const originalFileName = ref<string>('bill_image.png')
-
+const fileInput = ref<HTMLInputElement | null>(null)
+const actionBtnClass =
+  'mx-auto max-w-full min-h-12 px-2 bg-primary-color rounded-2xl text-lg font-normal text-black hover:text-black'
 
 const currStep = inject('currStep') as Ref<number>
 const maxStep = inject('maxStep') as Ref<number>
@@ -206,12 +208,6 @@ const uploadBill = () => {
       </div>
     </div>
     <div class="flex flex-col gap-y-3 text-center">
-      <BaseButton
-        v-show="!hasCaptured"
-        msg="Capture"
-        type="button"
-        @handleClick="handleCapture"
-      />
       <div class="flex flex-col gap-y-3" v-show="hasCaptured">
         <BaseButton
           msg="Capture Again"
@@ -226,17 +222,61 @@ const uploadBill = () => {
           @handleClick="uploadBill"
         />
       </div>
-      <div class="flex flex-col gap-y-3" v-show="!hasCaptured">
-        <BaseParagraph msg="or" />
-        <BaseButton type="button">
-          <label for="files" class="btn">Upload from gallery</label>
-          <input
-            id="files"
-            :style="{ visibility: 'hidden', display: 'none' }"
-            @change="handleImgChange($event)"
-            type="file"
-          />
+      <div class="flex flex-col gap-y-7" v-show="!hasCaptured">
+        <BaseButton
+          type="button"
+          :className="`w-[180px] ${actionBtnClass}`"
+          @handleClick="handleCapture"
+        >
+          <span class="flex items-center justify-center gap-x-3">
+            <svg
+              class="shrink-0"
+              aria-hidden="true"
+              xmlns="http://www.w3.org/2000/svg"
+              width="28"
+              height="26"
+              fill="none"
+              viewBox="0 0 28 26"
+            >
+              <path
+                fill="currentColor"
+                d="M2 0C0.89375 0 0 0.828354 0 1.85366V7.41463C0 8.43994 0.89375 9.26829 2 9.26829C3.10625 9.26829 4 8.43994 4 7.41463V3.70732H8C9.10625 3.70732 10 2.87896 10 1.85366C10 0.828354 9.10625 0 8 0H2ZM4 18.5366C4 17.5113 3.10625 16.6829 2 16.6829C0.89375 16.6829 0 17.5113 0 18.5366V24.0976C0 25.1229 0.89375 25.9512 2 25.9512H8C9.10625 25.9512 10 25.1229 10 24.0976C10 23.0723 9.10625 22.2439 8 22.2439H4V18.5366ZM20 0C18.8937 0 18 0.828354 18 1.85366C18 2.87896 18.8937 3.70732 20 3.70732H24V7.41463C24 8.43994 24.8937 9.26829 26 9.26829C27.1063 9.26829 28 8.43994 28 7.41463V1.85366C28 0.828354 27.1063 0 26 0H20ZM28 18.5366C28 17.5113 27.1063 16.6829 26 16.6829C24.8937 16.6829 24 17.5113 24 18.5366V22.2439H20C18.8937 22.2439 18 23.0723 18 24.0976C18 25.1229 18.8937 25.9512 20 25.9512H26C27.1063 25.9512 28 25.1229 28 24.0976V18.5366Z"
+              />
+              <path stroke="currentColor" d="M0 13.4214H28" />
+            </svg>
+            Capture
+          </span>
         </BaseButton>
+        <p class="text-2xl font-bold text-black">or</p>
+        <BaseButton
+          type="button"
+          :className="`w-60 ${actionBtnClass}`"
+          @handleClick="fileInput?.click()"
+        >
+          <span class="flex items-center justify-center gap-x-3">
+            <svg
+              class="shrink-0"
+              aria-hidden="true"
+              xmlns="http://www.w3.org/2000/svg"
+              width="24"
+              height="24"
+              fill="none"
+              viewBox="0 0 24 24"
+            >
+              <path
+                fill="currentColor"
+                d="M11 16V7.85L8.4 10.45L7 9L12 4L17 9L15.6 10.45L13 7.85V16H11ZM6 20C5.45 20 4.97933 19.8043 4.588 19.413C4.19667 19.0217 4.00067 18.5507 4 18V15H6V18H18V15H20V18C20 18.55 19.8043 19.021 19.413 19.413C19.0217 19.805 18.5507 20.0007 18 20H6Z"
+              />
+            </svg>
+            Upload from Gallery
+          </span>
+        </BaseButton>
+        <input
+          ref="fileInput"
+          class="hidden"
+          @change="handleImgChange($event)"
+          type="file"
+        />
       </div>
     </div>
   </section>
