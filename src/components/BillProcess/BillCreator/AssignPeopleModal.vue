@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { inject, type Ref, ref, watch } from 'vue'
+import { computed, inject, nextTick, type Ref, ref, watch } from 'vue'
 import MemberRow from '@/components/BillProcess/BillCreator/MemberRow.vue'
+import PencilIcon from '@/components/BillProcess/BillCreator/PencilIcon.vue'
 import BaseButton from '@/components/elements/BaseButton.vue'
-import BaseTitle from '@/components/elements/Typography/BaseTitle.vue'
-import BaseParagraph from '@/components/elements/Typography/BaseParagraph.vue'
+import BaseSpinner from '@/components/elements/BaseSpinner.vue'
 import SliderModal from '@/components/elements/Modal/SliderModal.vue'
 import type { Bill, BillItem, BillMemberItem, BillMember } from '@/types/Bill'
+import { formatPrice } from '@/utils/currency'
 import axios from 'axios'
 
-// stays mounted while hidden, so split mode and error survive a trip to the edit modal
+// stays mounted while hidden, so split mode, tip and messages survive a trip to the edit modal
 defineProps<{
   show: boolean
 }>()
@@ -24,38 +25,121 @@ const item = defineModel<BillItem>('item', { required: true })
 const bill = inject('bill') as Ref<Bill>
 const splitMode = ref<'person' | 'equal'>('person')
 const errMsg = ref<string>('')
-const isNewMember = ref<boolean>(false)
-const newMemberInput = ref<HTMLInputElement | null>(null)
-const editableMemberIds = ref<Set<number>>(new Set())
+// set once Done is pressed with an incomplete split, pressing it again saves anyway
+const warning = ref<string>('')
+const isSaving = ref<boolean>(false)
+const openMemberId = ref<number | null>(null)
 
+const modeTips = {
+  person: 'Assign to each person by clicking on them, you may adjust quantity of each person',
+  equal: 'Choose which person will split these equally by clicking on them',
+}
+const generalTips = [
+  'Swipe left to edit person name or delete',
+  'You may delete this item by going to edit page then click delete button',
+]
+const tip = ref<string>('')
+
+const isAdding = ref<boolean>(false)
+const isCreating = ref<boolean>(false)
+const newMemberName = ref<string>('')
+const newMemberInput = ref<HTMLInputElement | null>(null)
+const memberList = ref<HTMLElement | null>(null)
+
+// only changes when another item is opened or this one is done, not on a trip to the edit modal
 watch(() => item.value.id, id => {
   // item is split equally if there's BillMemberItem with null qty
   splitMode.value = item.value.bill_member_item?.some(memberItem => memberItem.qty === null) ? 'equal' : 'person'
-  if (!id) {
+  if (id) {
+    tip.value = generalTips[Math.floor(Math.random() * generalTips.length)]
+  } else {
     errMsg.value = ''
+    isAdding.value = false
+    newMemberName.value = ''
+    openMemberId.value = null
   }
 })
 
-const addNewUser = async ($event: Event): Promise<void> => {
-  const newMemberName = ($event.target as HTMLInputElement).value.trim()
-  if (newMemberName === '') {
-    errMsg.value = 'Please enter a name for the new member'
-    isNewMember.value = false
+const getActiveMemberItems = (): BillMemberItem[] =>
+  (item.value.bill_member_item ?? []).filter(
+    memberItem => memberItem.deleted_at === undefined || memberItem.deleted_at === null
+  )
+
+// everything the warning is about, so any change needs a new confirmation
+const assignment = computed<string>(() =>
+  JSON.stringify([
+    item.value.id,
+    item.value.qty,
+    splitMode.value,
+    getActiveMemberItems().map(memberItem => [memberItem.bill_member_id, memberItem.qty]),
+  ])
+)
+watch(assignment, () => (warning.value = ''))
+
+// member changes run one after another, and Done waits for them
+let pendingChanges = 0
+let memberChanges: Promise<void> = Promise.resolve()
+const changeMember = (request: () => Promise<void>, failMessage: string): void => {
+  if (pendingChanges === 0) {
+    errMsg.value = ''
+  }
+  pendingChanges++
+  memberChanges = memberChanges.then(async () => {
+    try {
+      await request()
+    } catch (error) {
+      console.error('Error changing member:', error)
+      errMsg.value = failMessage
+    } finally {
+      pendingChanges--
+    }
+  })
+}
+
+const startAdding = async (): Promise<void> => {
+  isAdding.value = true
+  await nextTick()
+  newMemberInput.value?.focus()
+}
+
+const addNewMember = (): void => {
+  // Enter is followed by a blur, which must not create the member again
+  if (!isAdding.value || isCreating.value) return
+  const name = newMemberName.value.trim()
+  if (name === '') {
+    cancelAdding()
     return
   }
-  try {
-    const newUserResponse = await axios.post(`/api/v1/billmembers`, {
-      name: newMemberName,
-      bill_id: bill.value.id
-    })
-    if (newUserResponse.status !== 200) {
-      throw new Error('Failed to create new member')
+  isCreating.value = true
+  changeMember(async () => {
+    try {
+      const response = await axios.post(`/api/v1/billmembers`, {
+        name,
+        bill_id: bill.value.id
+      })
+      if (response.status !== 200) {
+        throw new Error('Failed to create new member')
+      }
+      bill.value.bill_member.push(response.data as BillMember)
+      cancelAdding()
+    } finally {
+      isCreating.value = false
     }
-    bill.value.bill_member.push(newUserResponse.data as BillMember)
-    isNewMember.value = false
-  } catch (error) {
-    console.error('Error creating new member:', error)
-    // TODO: tambahin loading sama error indicator
+    await nextTick()
+    memberList.value?.scrollTo?.({ top: memberList.value.scrollHeight })
+  }, 'Failed to add person, please try again')
+}
+
+const cancelAdding = (): void => {
+  isAdding.value = false
+  newMemberName.value = ''
+}
+
+const toggleOpenMember = (memberId: number | undefined, isOpen: boolean): void => {
+  if (isOpen) {
+    openMemberId.value = memberId ?? null
+  } else if (openMemberId.value === memberId) {
+    openMemberId.value = null
   }
 }
 
@@ -115,50 +199,57 @@ const handleSelectUser = (user: BillMember): void => {
   }
 }
 
-const handleSubmitAssignItem = async (): Promise<void> => {
-  if (item.value.bill_member_item) {
-    const activeMemberItems = item.value.bill_member_item.filter(
-      memberItem => memberItem.deleted_at === undefined || memberItem.deleted_at === null
-    )
-    if (splitMode.value === 'person'){
-      const qtySum = activeMemberItems.reduce((sum, memberItem) => {
-        return sum + (memberItem.qty ?? 0)
-      }, 0)
-      if (qtySum === 0) {
-        errMsg.value = 'Please select at least one member for this item'
-        return
-      } else if (item.value.qty < qtySum) {
-        errMsg.value = "Too many members selected for this item, please check again"
-        return
-      } else if (item.value.qty > qtySum) {
-        errMsg.value = "There's unallocated quantity for this item, please check again"
-        return
-      }
-    } else {
-      const atleastOneMemberSelected = activeMemberItems.some(
-        memberItem => memberItem.qty === null
-      )
-      if (!atleastOneMemberSelected) {
-        errMsg.value = 'Please select at least one member for this item'
-        return
-      }
+// what's incomplete about the split, empty if nothing
+const getSplitProblem = (): string => {
+  const activeMemberItems = getActiveMemberItems()
+  if (splitMode.value === 'person') {
+    const qtySum = activeMemberItems.reduce((sum, memberItem) => sum + (memberItem.qty ?? 0), 0)
+    if (qtySum === 0) {
+      return 'Nobody is selected for this item.'
+    } else if (item.value.qty < qtySum) {
+      return 'Assigned quantity is more than the item has.'
+    } else if (item.value.qty > qtySum) {
+      return "There's unallocated quantity for this item."
     }
-    try {
-      // TODO: check if no changes, idk how
-      if (item.value.bill_member_item.length > 0) {
-        const upsertMemberItemResponse = await axios.post(`/api/v1/bills/${bill.value.id}/dynamic/member-items`, item.value.bill_member_item)
-        if (upsertMemberItemResponse.status !== 200) {
-          throw new Error('Failed to upsert members for this item')
-        }
-        bill.value = upsertMemberItemResponse.data as Bill
-      }
-      emit('done')
-    } catch (error) {
-      console.error('Error upserting members for this item:', error)
-      // TODO: tambahin loading sama error indicator
+  } else if (!activeMemberItems.some(memberItem => memberItem.qty === null)) {
+    return 'Nobody is selected for this item.'
+  }
+  return ''
+}
+
+const handleDone = async (): Promise<void> => {
+  if (isSaving.value) return
+  isSaving.value = true
+  try {
+    // some phones keep the focus in the input when a button is tapped, so save what was typed first
+    if (document.activeElement instanceof HTMLInputElement) {
+      document.activeElement.blur()
     }
-  } else {
-    errMsg.value = 'Please select at least one member for this item'
+    addNewMember()
+    if (pendingChanges > 0) {
+      await memberChanges
+      if (errMsg.value) return
+    }
+    errMsg.value = ''
+    const problem = getSplitProblem()
+    if (problem && !warning.value) {
+      warning.value = `${problem} Press Done again to save anyway`
+      return
+    }
+    // TODO: check if no changes, idk how
+    if (item.value.bill_member_item?.length) {
+      const response = await axios.post(`/api/v1/bills/${bill.value.id}/dynamic/member-items`, item.value.bill_member_item)
+      if (response.status !== 200) {
+        throw new Error('Failed to upsert members for this item')
+      }
+      bill.value = response.data as Bill
+    }
+    emit('done')
+  } catch (error) {
+    console.error('Error upserting members for this item:', error)
+    errMsg.value = 'Failed to save, please try again'
+  } finally {
+    isSaving.value = false
   }
 }
 
@@ -195,6 +286,7 @@ const handleSplitModeChanges = (mode: 'person' | 'equal'): void => {
     return
   }
   splitMode.value = mode
+  tip.value = modeTips[mode]
   if (mode === 'equal') {
     // set all item member qty to null
     item.value.bill_member_item?.forEach(memberItem => {
@@ -212,50 +304,30 @@ const handleSplitModeChanges = (mode: 'person' | 'equal'): void => {
   }
 }
 
-const handleAddUserClick = (): void => {
-  isNewMember.value = true
-  setTimeout(() => {
-    if (newMemberInput.value) {
-      newMemberInput.value.focus()
-    }
-  }, 0)
-}
-
-const handleMemberNameChange = async (member_id: number | undefined, newName: string): Promise<void> => {
-  // TODO: hold to edit member masih ngebug
-  // stupid typescript
-  if (member_id) {
-    const selectedMember = bill.value.bill_member.find(member => member.id === member_id)
-    // idk why on click it tries to edit too, this is the hack
-    if (selectedMember && (newName.trim() !== selectedMember.name)) {
-      try {
-        const editUserResponse = await axios.put(`/api/v1/billmembers/${member_id}`, {
-          name: newName
-        })
-        if (editUserResponse.status !== 200) {
-          throw new Error('Failed to edit member name')
-        }
-        const index = bill.value.bill_member.findIndex(member => member.id === member_id)
-        if (index !== -1) {
-          bill.value.bill_member[index] = editUserResponse.data as BillMember
-        }
-        editableMemberIds.value.delete(member_id)
-      } catch (error) {
-        console.error('Error updating member name:', error)
-        // TODO: tambahin loading sama error indicator
+const handleRenameMember = (memberId: number | undefined, name: string): void => {
+  changeMember(async () => {
+    const findMember = () => bill.value.bill_member.find(member => member.id === memberId)
+    const oldName = findMember()?.name
+    // shown right away, back to the old name if it can't be saved
+    Object.assign(findMember() ?? {}, { name })
+    try {
+      const response = await axios.put(`/api/v1/billmembers/${memberId}`, { name })
+      if (response.status !== 200) {
+        throw new Error('Failed to edit member name')
       }
+      // keeps the fields that the response leaves out
+      Object.assign(findMember() ?? {}, response.data)
+    } catch (error) {
+      Object.assign(findMember() ?? {}, { name: oldName })
+      throw error
     }
-  }
+  }, 'Failed to rename person, please try again')
 }
 
 const handleDeleteMember = (memberId: number | undefined): void => {
-  if (memberId === undefined) return
-  // delete once the row has finished sliding out
-  setTimeout(() => deleteMember(memberId), 300)
-}
-
-const deleteMember = async (memberId: number): Promise<void> => {
-  try {
+  changeMember(async () => {
+    // already deleted by an earlier click
+    if (!bill.value.bill_member.some(member => member.id === memberId)) return
     const response = await axios.delete(`/api/v1/bills/${bill.value.id}/dynamic/member/${memberId}`)
     if (response.status !== 200) {
       throw new Error('Failed to delete member')
@@ -264,82 +336,120 @@ const deleteMember = async (memberId: number): Promise<void> => {
     bill.value.bill_member_item = bill.value.bill_member_item.filter(
       item => item.bill_member_id !== memberId
     )
-  } catch (error) {
-    console.error('Error deleting member:', error)
-  }
+  }, 'Failed to delete person, please try again')
 }
 </script>
 
 <template>
   <SliderModal v-if="show">
     <template v-slot:header>
-      <div class="flex">
-        <BaseTitle tag="h6" :msg="item.name" />
-        <div class="p-4 bg-yellow-300" @click="emit('edit')" />
+      <div class="flex justify-between items-center gap-x-4 text-black" :inert="isSaving">
+        <div class="min-w-0 text-start">
+          <h2 class="text-2xl break-words">
+            {{ item.name }}
+            <span v-if="splitMode === 'equal'" class="text-base">x{{ item.qty }}</span>
+          </h2>
+          <p v-if="splitMode === 'person'" class="text-xs">{{ formatPrice(item.price) }} x{{ item.qty }}</p>
+        </div>
+        <div class="flex items-center gap-x-3 shrink-0">
+          <span v-if="splitMode === 'person'" class="text-lg">{{ formatPrice(item.subtotal) }}</span>
+          <div v-else class="flex flex-col items-end">
+            <span class="text-base">{{ formatPrice(item.price) }}</span>
+            <span class="text-[10px] leading-none text-[#5F5F5F]">{{ formatPrice(item.subtotal) }}</span>
+          </div>
+          <button type="button" aria-label="Edit item" @click="emit('edit')">
+            <PencilIcon class="w-5 h-5" />
+          </button>
+        </div>
       </div>
     </template>
     <template v-slot:body>
-      <div class="w-full flex space-x-5 items-center justify-around my-5 text-nowrap">
-        <BaseButton
-          :outline="!(splitMode === 'person')"
-          msg="Split per person"
-          @handle-click="handleSplitModeChanges('person')"
-          :class="!(splitMode === 'person') ? '!text-black hover:!text-white' : '!text-white hover:!text-white'"
-        />
-        <BaseParagraph msg="or" />
-        <BaseButton
-          :outline="!(splitMode === 'equal')"
-          msg="Split equally"
-          @handle-click="handleSplitModeChanges('equal')"
-          :class="!(splitMode === 'equal') ? '!text-black hover:!text-white' : '!text-white hover:!text-white'"
-        />
-      </div>
-      <MemberRow
-        v-for="member in bill.bill_member"
-        :key="member.id"
-        :member="member"
-        :selected="isMemberHasThisItemInternal(member.id)"
-        :show-qty="isMemberHasThisItemInternal(member.id) && splitMode === 'person'"
-        :qty="getItemQtyForThisMemberInternal(member.id)"
-        :editable="editableMemberIds.has(member.id ?? 0)"
-        @select="handleSelectUser(member)"
-        @change-quantity="operation => changeQuantity(member, operation)"
-        @start-edit="editableMemberIds.add(member.id ?? 0)"
-        @rename="name => handleMemberNameChange(member.id, name)"
-        @delete="handleDeleteMember(member.id)"
-      />
-      <div class="flex gap-x-5 border-b-2 p-3 items-center bg-white" v-if="isNewMember">
-        <div class="w-fit">
-          <div class="rounded-full bg-gray-400 w-10 h-10" />
+      <div class="text-black" :inert="isSaving">
+        <div class="flex justify-between items-center mb-2.5 text-nowrap">
+          <button
+            type="button"
+            class="h-9 px-3 min-[380px]:px-4 text-lg rounded-full"
+            :class="{ 'bg-primary-color/50': splitMode === 'person' }"
+            :aria-pressed="splitMode === 'person'"
+            @click="handleSplitModeChanges('person')"
+          >
+            Split per person
+          </button>
+          <span class="text-base">or</span>
+          <button
+            type="button"
+            class="h-9 px-3 min-[380px]:px-4 text-lg rounded-full"
+            :class="{ 'bg-primary-color/50': splitMode === 'equal' }"
+            :aria-pressed="splitMode === 'equal'"
+            @click="handleSplitModeChanges('equal')"
+          >
+            Split equally
+          </button>
         </div>
-        <input ref="newMemberInput" type="text"
-               class="w-full text-lg bg-transparent outline-none border-0"
-               @blur="addNewUser($event)" />
-      </div>
-      <div class="flex gap-x-5 my-3 justify-end">
-        <BaseButton
-          @handle-click="handleAddUserClick"
-          :outline="true"
-          size="sm"
-          msg="Add user ..."
-        />
-      </div>
-      <BaseParagraph
-        :msg="errMsg"
-        class-name="text-red-500 mb-2 mt-3"
-      />
-      <div>
-        <BaseParagraph msg="Tips" />
-        <BaseParagraph msg="Swipe left to delete" />
+        <!-- the modal itself doesn't scroll, so a long list must not push Done off the screen -->
+        <div ref="memberList" class="max-h-[max(148px,calc(80vh-420px))] overflow-y-auto">
+          <MemberRow
+            v-for="member in bill.bill_member"
+            :key="member.id"
+            :member="member"
+            :selected="isMemberHasThisItemInternal(member.id)"
+            :show-qty="isMemberHasThisItemInternal(member.id) && splitMode === 'person'"
+            :qty="getItemQtyForThisMemberInternal(member.id)"
+            :open="openMemberId === member.id"
+            @select="handleSelectUser(member)"
+            @change-quantity="operation => changeQuantity(member, operation)"
+            @toggle-open="isOpen => toggleOpenMember(member.id, isOpen)"
+            @rename="name => handleRenameMember(member.id, name)"
+            @delete="handleDeleteMember(member.id)"
+          />
+        </div>
+        <div v-if="isAdding" class="flex items-center gap-x-[18px] px-2 py-3">
+          <div class="w-12 h-12 shrink-0 rounded-full bg-[#D9D9D9]" />
+          <input
+            ref="newMemberInput"
+            v-model="newMemberName"
+            type="text"
+            maxlength="50"
+            aria-label="New person name"
+            class="flex-1 min-w-0 p-0 text-lg text-black bg-transparent border-0 border-b border-black focus:border-black focus:ring-0"
+            :readonly="isCreating"
+            @blur="addNewMember"
+            @keydown.enter="addNewMember"
+            @keydown.esc="!isCreating && cancelAdding()"
+          />
+          <BaseSpinner v-if="isCreating" size="4" />
+        </div>
+        <button
+          v-else
+          type="button"
+          class="flex items-center gap-x-[18px] w-full px-2 py-3 text-lg text-[#5F5F5F]"
+          @click="startAdding"
+        >
+          <span class="w-12 h-12 shrink-0 rounded-full bg-[#D9D9D9]" />
+          Add new...
+        </button>
+        <!-- fixed height, so Done doesn't move under the finger when a message comes or goes -->
+        <div class="min-h-10 text-sm text-start">
+          <p v-if="errMsg" role="alert" class="text-red-500">{{ errMsg }}</p>
+          <p v-else-if="warning" role="alert" class="text-yellow-600">{{ warning }}</p>
+        </div>
       </div>
     </template>
     <template v-slot:fotoer>
-      <div class="flex place-content-center gap-x-3 sticky top-0">
+      <div class="flex flex-col items-center gap-y-3">
+        <p class="w-full text-start text-[#5F5F5F]">
+          Tip:<br />
+          {{ tip }}
+        </p>
         <BaseButton
-          msg="Done"
           type="button"
-          @handleClick="handleSubmitAssignItem"
-        />
+          className="max-w-[150px] h-[60px] rounded-2xl bg-primary-color text-lg text-black hover:text-black"
+          :is-disabled="isSaving"
+          @handle-click="handleDone"
+        >
+          <BaseSpinner v-if="isSaving" size="6" color="white" />
+          <template v-else>Done</template>
+        </BaseButton>
       </div>
     </template>
   </SliderModal>
