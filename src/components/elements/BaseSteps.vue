@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
+
+const TOOLTIP_DURATION = 5000
 
 const props = withDefaults(
   defineProps<{
@@ -11,60 +13,74 @@ const props = withDefaults(
   },
 )
 
+const showTooltip = ref<boolean>(false)
+let tooltipTimer: ReturnType<typeof setTimeout> | undefined
+
 const isActiveStep = (index: number): boolean => props.activeStep === index
 const isDoneStep = (index: number): boolean => props.activeStep > index
 const isLastStep = (index: number): boolean => props.totalSteps === index
 
 const handleClassSteps = (index: number): string => {
-  let className: string = ''
-  if ((isLastStep(index) && isActiveStep(index)) || isLastStep(index)) {
-    className = 'flex items-center'
-  } else if (isActiveStep(index) || isDoneStep(index)) {
-    className =
-      "flex w-full items-center text-yellow-500 dark:text-yellow-500 after:content-[''] after:w-full after:h-1 after:border-b after:border-yellow-300 after:border-4 after:inline-block dark:after:border-blue-800"
-  } else {
-    className =
-      "flex w-full items-center after:content-[''] after:w-full after:h-1 after:border-b after:border-gray-100 after:border-4 after:inline-block dark:after:border-gray-700"
-  }
-  console.log('class', className)
-  return className
+  if (isLastStep(index)) return 'flex items-center'
+  return `flex flex-1 items-center after:content-[''] after:flex-1 after:h-1 ${isDoneStep(index) ? 'after:bg-primary-color' : 'after:bg-line-color'}`
 }
+
+watch(
+  () => props.activeStep,
+  () => {
+    clearTimeout(tooltipTimer)
+    showTooltip.value = true
+    tooltipTimer = setTimeout(() => {
+      showTooltip.value = false
+    }, TOOLTIP_DURATION)
+  },
+  { immediate: true },
+)
+
+onBeforeUnmount(() => clearTimeout(tooltipTimer))
 </script>
 
 <template>
-  <ol class="flex items-center w-full">
+  <ol class="flex items-center w-full max-w-60" aria-label="Progress">
     <li
-      v-for="(step, index) in totalSteps"
-      :key="index"
-      :class="[handleClassSteps(index + 1)]"
+      v-for="step in totalSteps"
+      :key="step"
+      :class="handleClassSteps(step)"
+      :aria-current="isActiveStep(step) ? 'step' : undefined"
     >
       <span
         :class="[
-          isActiveStep(index + 1) || isDoneStep(index + 1)
-            ? `flex items-center justify-center w-10 h-10 bg-primary-background rounded-full lg:h-12 lg:w-12 dark:bg-primary-background shrink-0`
-            : `flex items-center justify-center w-10 h-10 bg-gray-100 rounded-full lg:h-12 lg:w-12 dark:bg-gray-700 shrink-0`,
+          'relative flex items-center justify-center w-[26px] h-[26px] rounded-full shrink-0',
+          isDoneStep(step) ? 'bg-primary-color' : 'bg-line-color',
         ]"
       >
-        <template v-if="isActiveStep(index + 1) || isDoneStep(index + 1)">
-          <svg
-            class="w-3.5 h-3.5 text-light-text-color lg:w-4 lg:h-4 dark:text-yellow-300"
-            aria-hidden="true"
-            xmlns="http://www.w3.org/2000/svg"
-            fill="none"
-            viewBox="0 0 16 12"
-          >
-            <path
-              stroke="currentColor"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              stroke-width="2"
-              d="M1 5.917 5.724 10.5 15 1.5"
-            />
-          </svg>
-        </template>
-        <template v-else>
-          <span class="rounded-full w-6 h-6 bg-primary-background"></span>
-        </template>
+        <span class="sr-only">
+          Step {{ step }}{{ isDoneStep(step) ? ' (done)' : '' }}
+        </span>
+        <svg
+          v-if="isDoneStep(step)"
+          class="w-3.5 h-3.5 text-white"
+          aria-hidden="true"
+          xmlns="http://www.w3.org/2000/svg"
+          fill="none"
+          viewBox="0 0 16 12"
+        >
+          <path
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M1 5.917 5.724 10.5 15 1.5"
+          />
+        </svg>
+        <span v-else class="rounded-full w-2.5 h-2.5 bg-primary-color"></span>
+        <span
+          v-if="isActiveStep(step) && showTooltip"
+          class="absolute bottom-full -left-[7px] z-10 mb-2 min-w-[59px] px-4 py-[5px] rounded-md bg-black text-white text-xs leading-[15px] text-center whitespace-nowrap after:content-[''] after:absolute after:top-full after:left-4 after:border-x-4 after:border-x-transparent after:border-t-8 after:border-t-black"
+          aria-hidden="true"
+        >
+          Step {{ step }}
+        </span>
       </span>
     </li>
   </ol>
